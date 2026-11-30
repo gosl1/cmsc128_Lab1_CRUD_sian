@@ -83,7 +83,7 @@ This repository currently documents the minimum web deployment tier: serve the a
 4. Give the instructor the HTTPS URL printed by `cloudflared` and verify it from a phone on mobile data or another device/network before the defense.
 5. Keep both terminals running during the demo. When the app or tunnel stops, the temporary URL will no longer work.
 
-**Current temporary demo URL (checked November 30, 2026):** <https://quarters-taxes-empty-holdings.trycloudflare.com/>. This quick-tunnel URL is not permanent and may stop working or change when the tunnel process exits; check it again before the defense.
+**Current temporary demo URL (checked November 30, 2026):** <https://gnu-cultural-soundtrack-emerging.trycloudflare.com/>. This quick-tunnel URL is not permanent and may stop working or change when the tunnel process exits; check it again before the defense.
 
 No permanent hosted URL is claimed here. Never commit tunnel tokens or hosting credentials. Set `COOKIE_SECURE=0` for local HTTP development; use `COOKIE_SECURE=1` when accessing the app through an HTTPS tunnel.
 
