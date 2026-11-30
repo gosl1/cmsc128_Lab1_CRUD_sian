@@ -1,124 +1,116 @@
-# To-Do List App
+# CMSC 128 Lab 4: Refactored Multi-Account To-Do Lists (UBAC)
 
-A simple to-do list website with due dates, priority, categories, and undo-on-delete.
+This project combines the Activity 1 to-do CRUD application with Activity 2 registration, login, password hashing, and persistent sessions. Each authenticated account has a private personal list and can participate in collaborative lists.
 
-## Tech Stack
+## Features
 
-| Layer      | Choice                              |
-|------------|--------------------------------------|
-| Backend    | Python + Flask                       |
-| ORM        | Flask-SQLAlchemy                     |
-| Database   | SQLite (file-based)                  |
-| Frontend   | Vanilla HTML / CSS / JavaScript (no framework) |
+- Register and log in using a username or email; passwords are stored as Werkzeug password hashes.
+- Persistent SQLite accounts, personal tasks, collaborative lists, memberships, and password-reset tokens.
+- Personal tasks are visible and editable only by their owner.
+- Create collaborative lists, add registered users by username or email, and see lists you own or have joined.
+- Members can create, view, edit, complete, and delete tasks in lists they belong to.
+- Flask-Login protects profile, list, membership, and task endpoints. The server checks list membership and task ownership for every operation.
+- Profile editing and logout are included. Password-reset token display is available only in the explicitly enabled local demo mode.
 
-**Why this stack?**
+## Activity 1–3 Integration and Activity 4 Refactor
 
-- **Flask** — The project requires a framework that can run a web server, and Flask is simple enough for this project.
-- **SQLite** — Small and necessary for a small project like this. A separate database server is not needed 
-- **Flask-SQLAlchemy** — It makes working with the database easier. Instead of writing SQL queries manually, I can use the Task model and queries like Task.query.order_by(...).
-- **Vanilla JS on the frontend** — The app isn't very complicated. It's basically one list with add, edit, complete, delete, and undo, so I didn't think React or Vue was necessary. Plain JavaScript and fetch() were enough.
+The Activity 2 authentication work was branched from the Activity 1 CRUD app. Activity 3 added UBAC on top of that history, and Activity 4 is developed on `act4-refactor` from the merged Activity 3 work. This keeps the original CRUD and authentication history while refining the existing app rather than replacing its stack.
 
-## Project Structure
-
-```
-todo_app/
-├── app.py                 # Flask routes (CRUD API + page route)
-├── models.py               # SQLAlchemy Task model
-├── templates/
-│   └── index.html          # Page shell, rendered by Flask
-└── static/
-    ├── css/style.css
-    └── js/main.js           # Fetches the API, renders the list, handles interactions
-```
-
-## Running It Locally
-
-**Requirements:** Python 3.9+
-
-1. **Clone / download the project**, and `cd` into the project root (the folder containing `app.py`).
-
-2. **Install dependencies:**
-   ```bash
-   pip install -r requirements.txt
-   ```
-
-3. **Run the app:**
-   ```bash
-   python -c "from app import app; app.run(debug=True)"
-   ```
-   (`app.py` doesn't currently define an `if __name__ == '__main__'` block, so this one-liner is used to start the dev server. Alternatively, add `app.run(debug=True)` at the bottom of `app.py` and just run `python3 app.py`.)
-
-5. **Open the app:** visit **http://127.0.0.1:5000/** in your browser.
-
-On first run, Flask-SQLAlchemy automatically creates the SQLite file (`DATABASE`) and the `tasks` table — no migration step needed.
-
-## API Endpoints
-
-All endpoints are prefixed with `/api/tasks` and exchange JSON.
-
-| Method | Endpoint             | Description                          | Body (JSON)                                                                 |
-|--------|-----------------------|---------------------------------------|-------------------------------------------------------------------------------|
-| GET    | `/api/tasks`          | List all tasks, ordered by id         | —                                                                              |
-| POST   | `/api/tasks`          | Create a task                         | `{ "title": "...", "due_date": "...", "priority": "Low\|Med\|High", "category": "School\|Personal\|Others", "completed": false }` — only `title` is required |
-| PUT    | `/api/tasks/<id>`     | Update one or more fields of a task   | Any subset of the fields above                                                |
-| DELETE | `/api/tasks/<id>`     | Delete a task                         | —                                                                              |
-
-**Example — create a task:**
-```bash
-curl -X POST http://127.0.0.1:5000/api/tasks \
-  -H "Content-Type: application/json" \
-  -d '{
-        "title": "Finish CMSC 142 problem set",
-        "priority": "High",
-        "category": "School",
-        "due_date": "2026-09-12T18:00"
-      }'
-```
-Response (`201 Created`):
-```json
-{
-  "id": 1,
-  "title": "Finish CMSC 142 problem set",
-  "due_date": "2026-09-12T18:00",
-  "priority": "High",
-  "category": "School",
-  "completed": false,
-  "created_at": "2026-09-09T07:35:29"
-}
-```
-
-**Example — mark a task complete:**
-```bash
-curl -X PUT http://127.0.0.1:5000/api/tasks/1 \
-  -H "Content-Type: application/json" \
-  -d '{"completed": true}'
-```
-
-**Example — delete a task:**
-```bash
-curl -X DELETE http://127.0.0.1:5000/api/tasks/1
-```
-(The frontend deletes immediately on the server but keeps a local copy for 5 seconds to support the "Undo" toast — undo re-creates the task via a fresh `POST`, so a restored task gets a new `id`.)
+The Activity 4 refactor keeps the Flask/SQLite/vanilla-JavaScript stack and preserves the ownership checks. Environment configuration is loaded when the app is created, and the collaborative-list endpoint eager-loads its owner and memberships instead of issuing relationship lookups for each list. The schema already references users by IDs and indexes task ownership/list IDs and list membership lookup columns. Form submissions now disable their submit button, announce a busy state to assistive technology, and show a "Working..." label until the request finishes; existing live regions report success and errors, and the stylesheet includes a mobile breakpoint.
 
 ## Data Model
 
-```python
-Task
-├── id            int, primary key
-├── title         str, required
-├── due_date      str, optional (ISO datetime string)
-├── priority      str, default "Med"      # "Low" | "Med" | "High"
-├── category      str, default "Others"   # "School" | "Personal" | "Others"
-├── completed     bool, default False
-└── created_at    datetime, set automatically on insert
-```
+- `users`: account identity and password hash.
+- `tasks`: task details, `user_id` for the creating/owning account, and nullable `list_id`. Personal tasks have no `list_id`; collaborative tasks point to a collaborative list.
+- `collaborative_lists`: list name and `owner_id`. The owner may add other registered users.
+- `collaborative_list_memberships`: unique `(list_id, user_id)` membership rows. The owner is authorized through `owner_id` and does not need a duplicate membership row.
+- `password_reset_tokens`: one-time reset token, owning user, creation/expiry timestamps, and used status. Account passwords themselves are hashed.
 
-## Screenshots
+The SQLite database file is `DATABASE` in the project root. Existing Activity 2 records are preserved; startup adds the collaborative-list tables and the task `list_id` column when needed. New personal and collaborative tasks are assigned to the authenticated user, and the database does not duplicate user profile data in task records.
 
-**Main list view** — tasks with priority, category, and due date shown; completed tasks are struck through:
+## Authorization and Example API Operations
 
-![Main to-do list view](screenshots/main-view.png)
+The UI selection is not trusted as authorization. Protected endpoints check the session user on the server:
 
-**Adding a task** — due date, priority, and category are set from the form before submitting:
+| Operation | Endpoint | Server-side access rule |
+| --- | --- | --- |
+| Register / login | `POST /api/register`, `POST /api/login` | Creates a password hash or authenticates credentials |
+| Read visible collaborative lists | `GET /api/lists` | Returns only lists owned by the user or where they have a membership |
+| Create a collaborative list | `POST /api/lists` | Sets `owner_id` from the logged-in session |
+| Add a member | `POST /api/lists/<list_id>/members` | Requires the logged-in user to own the list |
+| Read personal tasks | `GET /api/tasks` | Filters by the current user's `user_id` |
+| Read shared tasks | `GET /api/tasks?list_id=<id>` | Requires owner or membership access to that list |
+| Create a task | `POST /api/tasks` | Uses the session user as `user_id`; shared-list creation also checks membership |
+| Update / delete a task | `PUT/DELETE /api/tasks/<task_id>` | Requires personal ownership or access to the task's collaborative list |
+| Read / update profile | `GET/PUT /api/profile` | Requires authentication and accesses only `current_user` |
 
-![Filling out the add-task form](screenshots/add-task-form.png)
+An inaccessible or unknown list/task returns a 404-style response, preventing ID changes from revealing another user's private data. An unauthenticated request returns 401.
+
+## Local Installation and Run
+
+1. Install Python 3 and open a terminal in the repository root.
+2. (Recommended) Create and activate a virtual environment.
+3. Install dependencies:
+
+   ```bash
+   python -m pip install -r requirements.txt
+   ```
+
+4. Copy `.env.example` to `.env` (PowerShell: `Copy-Item .env.example .env`), then set a unique `SECRET_KEY` to the generated value. Generate one with:
+
+   ```bash
+   python -c "import secrets; print(secrets.token_hex(32))"
+   ```
+
+   Put the generated value in `.env` as `SECRET_KEY=<generated-value>`. `.env` is ignored by Git. Shell environment variables override values from `.env`. `DATABASE_PATH` defaults to the project-root `DATABASE` SQLite file; keep that file in a persistent location for data to survive restarts.
+5. Start the development server (debug mode is off unless `FLASK_DEBUG=1` is explicitly set):
+
+   ```bash
+   python app.py
+   ```
+
+6. Open <http://127.0.0.1:5000/>. Register two separate demo accounts through the registration page, create 3-5 personal tasks for each, and use one account to create a collaborative list and add the other by username/email.
+
+Password recovery email delivery is not implemented. The reset-token response is disabled by default; to demonstrate the existing local-only reset flow, set `ENABLE_DEMO_RESET_TOKEN=1` in `.env`. Never enable this token-return mode on a public deployment.
+
+## Deployment and Demo Access
+
+This repository currently documents the minimum web deployment tier: serve the app locally and expose it using a dedicated HTTPS tunnel. A tunnel URL only works while both the app and tunnel process are running, and is not permanent hosting.
+
+1. Install Cloudflare's quick-tunnel client (`winget install --id Cloudflare.cloudflared --exact`) and open a new terminal.
+2. Start the app from the repository root with a strong `SECRET_KEY`, `COOKIE_SECURE=1`, and `ENABLE_DEMO_RESET_TOKEN=0` in `.env`. The app refuses to start in secure-cookie mode without a configured secret, restricts session cookies to HTTPS, disables debug mode, and prevents returning password-reset tokens in the public response.
+3. In a second terminal, start the HTTPS tunnel: `cloudflared tunnel --url http://127.0.0.1:5000`.
+4. Give the instructor the HTTPS URL printed by `cloudflared` and verify it from a phone on mobile data or another device/network before the defense.
+5. Keep both terminals running during the demo. When the app or tunnel stops, the temporary URL will no longer work.
+
+**Current temporary demo URL (checked November 30, 2026):** <https://gnu-cultural-soundtrack-emerging.trycloudflare.com/>. This quick-tunnel URL is not permanent and may stop working or change when the tunnel process exits; check it again before the defense.
+
+No permanent hosted URL is claimed here. Never commit tunnel tokens or hosting credentials. Set `COOKIE_SECURE=0` for local HTTP development; use `COOKIE_SECURE=1` when accessing the app through an HTTPS tunnel.
+
+## Manual Activity 3 Verification
+
+1. Register User A and User B through the application.
+2. Create personal tasks under both accounts and verify each account sees only its own.
+3. As User A, create a collaborative list and add User B by username or email.
+4. Confirm the list and its tasks appear for both users, while a separate list owned by User B does not appear for User A unless User A is added.
+5. Create, edit, complete, and delete a shared task as each member.
+6. While logged in as User B, try changing a User A-only task ID in a request. The server must return 404 and leave the task unchanged.
+7. Refresh the page and restart the backend. Confirm the session and each user's personal/shared lists and tasks persist.
+
+## Tech Stack
+
+| Layer | Choice |
+| --- | --- |
+| Backend | Python + Flask |
+| Authentication | Flask-Login |
+| ORM / database | Flask-SQLAlchemy + SQLite |
+| Password hashing | Werkzeug |
+| Frontend | HTML, CSS, and vanilla JavaScript |
+
+## Activity 4 Validation Checklist
+
+- Run `python -m pytest -q` after installing the requirements.
+- Register two accounts and check that each sees only its own personal tasks.
+- Create a collaborative list, add the second account, and verify both members can use its tasks while a non-member cannot access it.
+- Refresh the page and restart the app to confirm sessions and SQLite data persist.
+- Test the tunnel URL from another device/network before the defense; a localhost-only check does not verify deployment.
