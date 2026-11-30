@@ -53,6 +53,25 @@ function showDashboardMessage(text, type = 'info') {
   dashboardMessage.className = `message-box ${type}`;
 }
 
+function setFormBusy(form, isBusy) {
+  const submitButton = form.querySelector('button[type="submit"]');
+  if (!submitButton) return;
+
+  if (isBusy) {
+    if (!Object.prototype.hasOwnProperty.call(submitButton.dataset, 'idleText')) {
+      submitButton.dataset.idleText = submitButton.textContent.trim();
+    }
+    submitButton.disabled = true;
+    submitButton.textContent = 'Working...';
+    form.setAttribute('aria-busy', 'true');
+    return;
+  }
+
+  submitButton.disabled = false;
+  submitButton.textContent = submitButton.dataset.idleText || submitButton.textContent;
+  form.removeAttribute('aria-busy');
+}
+
 async function api(path, options = {}) {
   const response = await fetch(path, {
     headers: { 'Content-Type': 'application/json', ...(options.headers || {}) },
@@ -385,6 +404,7 @@ tabButtons.forEach((button) => {
 
 loginForm.addEventListener('submit', async (event) => {
   event.preventDefault();
+  setFormBusy(loginForm, true);
   const data = new FormData(loginForm);
   try {
     await api('/api/login', {
@@ -398,11 +418,14 @@ loginForm.addEventListener('submit', async (event) => {
     await fetchUserProfile();
   } catch (error) {
     showMessage(error.message, 'error');
+  } finally {
+    setFormBusy(loginForm, false);
   }
 });
 
 registerForm.addEventListener('submit', async (event) => {
   event.preventDefault();
+  setFormBusy(registerForm, true);
   const data = new FormData(registerForm);
   try {
     await api('/api/register', {
@@ -419,11 +442,14 @@ registerForm.addEventListener('submit', async (event) => {
     registerForm.reset();
   } catch (error) {
     showMessage(error.message, 'error');
+  } finally {
+    setFormBusy(registerForm, false);
   }
 });
 
 resetRequestForm.addEventListener('submit', async (event) => {
   event.preventDefault();
+  setFormBusy(resetRequestForm, true);
   const data = new FormData(resetRequestForm);
   try {
     const result = await api('/api/password-reset/request', {
@@ -434,11 +460,14 @@ resetRequestForm.addEventListener('submit', async (event) => {
     resetRequestForm.reset();
   } catch (error) {
     showMessage(error.message, 'error');
+  } finally {
+    setFormBusy(resetRequestForm, false);
   }
 });
 
 resetConfirmForm.addEventListener('submit', async (event) => {
   event.preventDefault();
+  setFormBusy(resetConfirmForm, true);
   const data = new FormData(resetConfirmForm);
   try {
     const result = await api('/api/password-reset/confirm', {
@@ -453,6 +482,8 @@ resetConfirmForm.addEventListener('submit', async (event) => {
     setActiveTab('login');
   } catch (error) {
     showMessage(error.message, 'error');
+  } finally {
+    setFormBusy(resetConfirmForm, false);
   }
 });
 
@@ -483,6 +514,7 @@ activeListSelect.addEventListener('change', async () => {
 
 createListForm.addEventListener('submit', async (event) => {
   event.preventDefault();
+  setFormBusy(createListForm, true);
   try {
     const collaborativeList = await api('/api/lists', {
       method: 'POST',
@@ -494,6 +526,8 @@ createListForm.addEventListener('submit', async (event) => {
     showDashboardMessage('Collaborative list created.', 'success');
   } catch (error) {
     showDashboardMessage(error.message, 'error');
+  } finally {
+    setFormBusy(createListForm, false);
   }
 });
 
@@ -502,6 +536,7 @@ addMemberForm.addEventListener('submit', async (event) => {
   const collaborativeList = currentCollaborativeList();
   if (!collaborativeList) return;
 
+  setFormBusy(addMemberForm, true);
   try {
     const result = await api(`/api/lists/${collaborativeList.id}/members`, {
       method: 'POST',
@@ -512,6 +547,8 @@ addMemberForm.addEventListener('submit', async (event) => {
     showDashboardMessage(result.message, 'success');
   } catch (error) {
     showDashboardMessage(error.message, 'error');
+  } finally {
+    setFormBusy(addMemberForm, false);
   }
 });
 
@@ -522,6 +559,7 @@ todoForm.addEventListener('submit', async (event) => {
     return;
   }
 
+  setFormBusy(todoForm, true);
   try {
     await api('/api/tasks', {
       method: 'POST',
@@ -540,6 +578,8 @@ todoForm.addEventListener('submit', async (event) => {
     await loadTasks();
   } catch (error) {
     showDashboardMessage(error.message, 'error');
+  } finally {
+    setFormBusy(todoForm, false);
   }
 });
 
@@ -567,6 +607,7 @@ document.addEventListener('click', (event) => {
 
 profileForm.addEventListener('submit', async (event) => {
   event.preventDefault();
+  setFormBusy(profileForm, true);
   const payload = {
     username: profileUsernameInput.value,
     display_name: profileDisplayNameInput.value,
@@ -588,6 +629,8 @@ profileForm.addEventListener('submit', async (event) => {
     closeAccountMenu();
   } catch (error) {
     showMessage(error.message, 'error');
+  } finally {
+    setFormBusy(profileForm, false);
   }
 });
 

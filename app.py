@@ -2,9 +2,11 @@ import os
 import secrets
 from datetime import datetime, timedelta, timezone
 
-from flask import Flask, abort, jsonify, render_template, request
+from dotenv import load_dotenv
+from flask import Flask, abort, current_app, jsonify, render_template, request
 from flask_login import LoginManager, current_user, login_required, login_user, logout_user
 from sqlalchemy import inspect, or_, text
+from sqlalchemy.orm import joinedload, selectinload
 
 from models import (
     CollaborativeList,
@@ -17,7 +19,6 @@ from models import (
 
 
 BASE_DIR = os.path.abspath(os.path.dirname(__file__))
-DATABASE_PATH = os.environ.get('DATABASE_PATH', os.path.join(BASE_DIR, 'DATABASE'))
 
 
 def utc_now():
@@ -66,12 +67,21 @@ def ensure_schema():
 
 
 def create_app():
+    load_dotenv(os.path.join(BASE_DIR, '.env'))
     app = Flask(__name__)
-    app.config['SECRET_KEY'] = os.environ.get('SECRET_KEY', 'cmsc128-dev-secret-key')
-    app.config['SQLALCHEMY_DATABASE_URI'] = f'sqlite:///{DATABASE_PATH}'
+    secret_key = os.environ.get('SECRET_KEY')
+    if os.environ.get('COOKIE_SECURE') == '1' and not secret_key:
+        raise RuntimeError('SECRET_KEY must be set when secure cookies are enabled.')
+    app.config['SECRET_KEY'] = secret_key or 'cmsc128-dev-secret-key'
+    database_path = os.environ.get('DATABASE_PATH', os.path.join(BASE_DIR, 'DATABASE'))
+    app.config['SQLALCHEMY_DATABASE_URI'] = f'sqlite:///{database_path}'
     app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
     app.config['SESSION_COOKIE_HTTPONLY'] = True
     app.config['SESSION_COOKIE_SAMESITE'] = 'Lax'
+    app.config['SESSION_COOKIE_SECURE'] = os.environ.get('COOKIE_SECURE') == '1'
+    app.config['DEMO_RESET_TOKEN_ENABLED'] = (
+        os.environ.get('ENABLE_DEMO_RESET_TOKEN') == '1'
+    )
     db.init_app(app)
     login_manager.init_app(app)
 
@@ -202,6 +212,11 @@ def request_password_reset():
     if not identifier:
         return jsonify({'error': 'A username or email is required.'}), 400
 
+    if not current_app.config['DEMO_RESET_TOKEN_ENABLED']:
+        return jsonify({
+            'message': 'Password recovery is not configured for this deployment. Contact the app owner.'
+        }), 200
+
     user = User.query.filter((User.username == identifier) | (User.email == identifier)).first()
     if user is None:
         return jsonify({'message': 'If an account exists for that username/email, a reset token has been prepared.'}), 200
@@ -302,7 +317,10 @@ def get_lists():
     membership_list_ids = db.session.query(CollaborativeListMembership.list_id).filter_by(
         user_id=current_user.id
     )
-    lists = CollaborativeList.query.filter(
+    lists = CollaborativeList.query.options(
+        joinedload(CollaborativeList.owner),
+        selectinload(CollaborativeList.memberships),
+    ).filter(
         or_(
             CollaborativeList.owner_id == current_user.id,
             CollaborativeList.id.in_(membership_list_ids),
@@ -461,4 +479,9 @@ def delete_task(task_id):
 
 
 if __name__ == '__main__':
-    app.run(debug=True)
+    app.run(
+        debug=(
+            os.environ.get('FLASK_DEBUG') == '1'
+            and os.environ.get('COOKIE_SECURE') != '1'
+        )
+    )

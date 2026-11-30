@@ -70,6 +70,7 @@ def test_password_reset_flow(client):
         'password': 'oldPassword123!'
     })
 
+    client.application.config['DEMO_RESET_TOKEN_ENABLED'] = True
     response = client.post('/api/password-reset/request', json={'username': 'carol@example.com'})
     assert response.status_code == 200
     token = PasswordResetToken.query.first().token
@@ -83,3 +84,69 @@ def test_password_reset_flow(client):
     user = User.query.filter_by(username='carol@example.com').first()
     assert user.check_password('oldPassword123!') is False
     assert user.check_password('newPassword456!') is True
+
+
+def test_password_reset_tokens_are_disabled_by_default(client):
+    client.application.config['DEMO_RESET_TOKEN_ENABLED'] = False
+    client.post('/api/register', json={
+        'username': 'dana@example.com',
+        'display_name': 'Dana',
+        'password': 'oldPassword123!',
+    })
+
+    response = client.post(
+        '/api/password-reset/request',
+        json={'username': 'dana@example.com'},
+    )
+
+    assert response.status_code == 200
+    assert 'token' not in response.get_json()
+    assert PasswordResetToken.query.count() == 0
+
+
+def test_personal_tasks_and_shared_lists_enforce_membership(client):
+    for username in ('owner', 'member', 'outsider'):
+        response = client.post('/api/register', json={
+            'username': username,
+            'display_name': username.title(),
+            'password': 'securePass123',
+        })
+        assert response.status_code == 201
+
+    client.post('/api/login', json={
+        'username': 'owner',
+        'password': 'securePass123',
+    })
+    personal_task = client.post('/api/tasks', json={'title': 'Owner private task'})
+    shared_list = client.post('/api/lists', json={'name': 'Team'})
+    list_id = shared_list.get_json()['id']
+    membership = client.post(
+        f'/api/lists/{list_id}/members',
+        json={'username': 'member'},
+    )
+    assert membership.status_code == 201
+    shared_task = client.post(
+        '/api/tasks',
+        json={'title': 'Shared task', 'list_id': list_id},
+    )
+    client.post('/api/logout')
+
+    client.post('/api/login', json={
+        'username': 'member',
+        'password': 'securePass123',
+    })
+    assert client.get('/api/tasks').get_json() == []
+    assert len(client.get(f'/api/tasks?list_id={list_id}').get_json()) == 1
+    assert client.put(
+        f"/api/tasks/{personal_task.get_json()['id']}",
+        json={'title': 'Unauthorized edit'},
+    ).status_code == 404
+    client.post('/api/logout')
+
+    client.post('/api/login', json={
+        'username': 'outsider',
+        'password': 'securePass123',
+    })
+    assert client.get('/api/lists').get_json() == []
+    assert client.get(f'/api/tasks?list_id={list_id}').status_code == 404
+    assert shared_task.status_code == 201

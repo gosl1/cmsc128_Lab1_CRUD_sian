@@ -1,4 +1,4 @@
-# CMSC 128 Lab 3: Multi-Account To-Do Lists (UBAC)
+# CMSC 128 Lab 4: Refactored Multi-Account To-Do Lists (UBAC)
 
 This project combines the Activity 1 to-do CRUD application with Activity 2 registration, login, password hashing, and persistent sessions. Each authenticated account has a private personal list and can participate in collaborative lists.
 
@@ -10,13 +10,13 @@ This project combines the Activity 1 to-do CRUD application with Activity 2 regi
 - Create collaborative lists, add registered users by username or email, and see lists you own or have joined.
 - Members can create, view, edit, complete, and delete tasks in lists they belong to.
 - Flask-Login protects profile, list, membership, and task endpoints. The server checks list membership and task ownership for every operation.
-- Profile editing, logout, and a local password-reset flow are included.
+- Profile editing and logout are included. Password-reset token display is available only in the explicitly enabled local demo mode.
 
-## Activity 1 + Activity 2 Integration
+## Activity 1–3 Integration and Activity 4 Refactor
 
-Activity 2 was developed on `act2-accounts`, branched from `main`, which contained the Activity 1 CRUD app. This preserves Activity 1 in the Activity 2 branch history; the CRUD interface and routes were extended to use authenticated accounts rather than replaced with a separate application.
+The Activity 2 authentication work was branched from the Activity 1 CRUD app. Activity 3 added UBAC on top of that history, and Activity 4 is developed on `act4-refactor` from the merged Activity 3 work. This keeps the original CRUD and authentication history while refining the existing app rather than replacing its stack.
 
-For Activity 3, `act3-ubac` was created from `act2-accounts`. That branch already contains the Activity 1 base and Activity 2 authentication commits, so the integration retains the existing Git history and does not copy files manually. No merge conflict was encountered when creating the Activity 3 branch. Submit `act3-ubac` through a pull request rather than developing directly on `main`.
+The Activity 4 refactor keeps the Flask/SQLite/vanilla-JavaScript stack and preserves the ownership checks. Environment configuration is loaded when the app is created, and the collaborative-list endpoint eager-loads its owner and memberships instead of issuing relationship lookups for each list. The schema already references users by IDs and indexes task ownership/list IDs and list membership lookup columns. Form submissions now disable their submit button, announce a busy state to assistive technology, and show a "Working..." label until the request finishes; existing live regions report success and errors, and the stylesheet includes a mobile breakpoint.
 
 ## Data Model
 
@@ -56,14 +56,14 @@ An inaccessible or unknown list/task returns a 404-style response, preventing ID
    python -m pip install -r requirements.txt
    ```
 
-4. Set a unique `SECRET_KEY` in the shell before starting the app. In PowerShell:
+4. Copy `.env.example` to `.env` (PowerShell: `Copy-Item .env.example .env`), then set a unique `SECRET_KEY` to the generated value. Generate one with:
 
-   ```powershell
-   $env:SECRET_KEY = "replace-with-a-long-random-secret"
+   ```bash
+   python -c "import secrets; print(secrets.token_hex(32))"
    ```
 
-   `app.py` reads the environment variable directly; it does not automatically load values from `.env`.
-5. Start the server:
+   Put the generated value in `.env` as `SECRET_KEY=<generated-value>`. `.env` is ignored by Git. Shell environment variables override values from `.env`. `DATABASE_PATH` defaults to the project-root `DATABASE` SQLite file; keep that file in a persistent location for data to survive restarts.
+5. Start the development server (debug mode is off unless `FLASK_DEBUG=1` is explicitly set):
 
    ```bash
    python app.py
@@ -71,7 +71,21 @@ An inaccessible or unknown list/task returns a 404-style response, preventing ID
 
 6. Open <http://127.0.0.1:5000/>. Register two separate demo accounts through the registration page, create 3-5 personal tasks for each, and use one account to create a collaborative list and add the other by username/email.
 
-The local password-reset request returns its token in the response for demonstration; it does not send email. Do not use the development fallback secret or local reset flow for a public deployment.
+Password recovery email delivery is not implemented. The reset-token response is disabled by default; to demonstrate the existing local-only reset flow, set `ENABLE_DEMO_RESET_TOKEN=1` in `.env`. Never enable this token-return mode on a public deployment.
+
+## Deployment and Demo Access
+
+This repository currently documents the minimum web deployment tier: serve the app locally and expose it using a dedicated HTTPS tunnel. A tunnel URL only works while both the app and tunnel process are running, and is not permanent hosting.
+
+1. Install Cloudflare's quick-tunnel client (`winget install --id Cloudflare.cloudflared --exact`) and open a new terminal.
+2. Start the app from the repository root with a strong `SECRET_KEY`, `COOKIE_SECURE=1`, and `ENABLE_DEMO_RESET_TOKEN=0` in `.env`. The app refuses to start in secure-cookie mode without a configured secret, restricts session cookies to HTTPS, disables debug mode, and prevents returning password-reset tokens in the public response.
+3. In a second terminal, start the HTTPS tunnel: `cloudflared tunnel --url http://127.0.0.1:5000`.
+4. Give the instructor the HTTPS URL printed by `cloudflared` and verify it from a phone on mobile data or another device/network before the defense.
+5. Keep both terminals running during the demo. When the app or tunnel stops, the temporary URL will no longer work.
+
+**Current temporary demo URL (checked November 30, 2026):** <https://quarters-taxes-empty-holdings.trycloudflare.com/>. This quick-tunnel URL is not permanent and may stop working or change when the tunnel process exits; check it again before the defense.
+
+No permanent hosted URL is claimed here. Never commit tunnel tokens or hosting credentials. Set `COOKIE_SECURE=0` for local HTTP development; use `COOKIE_SECURE=1` when accessing the app through an HTTPS tunnel.
 
 ## Manual Activity 3 Verification
 
@@ -92,3 +106,11 @@ The local password-reset request returns its token in the response for demonstra
 | ORM / database | Flask-SQLAlchemy + SQLite |
 | Password hashing | Werkzeug |
 | Frontend | HTML, CSS, and vanilla JavaScript |
+
+## Activity 4 Validation Checklist
+
+- Run `python -m pytest -q` after installing the requirements.
+- Register two accounts and check that each sees only its own personal tasks.
+- Create a collaborative list, add the second account, and verify both members can use its tasks while a non-member cannot access it.
+- Refresh the page and restart the app to confirm sessions and SQLite data persist.
+- Test the tunnel URL from another device/network before the defense; a localhost-only check does not verify deployment.
